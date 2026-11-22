@@ -127,6 +127,11 @@ def test_composite_text_uses_only_visible_layers():
     assert stack.composite_text() == "abcd"
 
 
+def test_composite_text_can_preserve_trailing_spaces():
+    stack = CanvasLayers([Layer("bottom", True, "ab  "), Layer("top", True, "  c ")])
+    assert stack.composite_text(preserve_trailing_spaces=True) == "abc "
+
+
 def test_canvas_layers_dict_roundtrip():
     stack = CanvasLayers()
     bottom = stack.add_layer("тло")

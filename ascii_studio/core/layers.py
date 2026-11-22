@@ -5,7 +5,7 @@ from __future__ import annotations
 TRANSPARENT = {" ", "\u2800"}
 
 
-def compose(layers):
+def compose(layers, preserve_trailing_spaces: bool = False):
     """Компонує видимі шари; вхід — знизу вгору, перший непрозорий символ перемагає."""
     rows = [layer.split("\n") for layer in layers if isinstance(layer, str)]
     height = max((len(r) for r in rows), default=0)
@@ -25,7 +25,8 @@ def compose(layers):
                         ch = c
                         break
             chars.append(ch)
-        out_lines.append("".join(chars).rstrip())
+        row = "".join(chars)
+        out_lines.append(row if preserve_trailing_spaces else row.rstrip())
     return "\n".join(out_lines)
 
 
@@ -106,8 +107,11 @@ class CanvasLayers:
                 return i
         return max(0, len(self._layers) - 1) if self._layers else 0
 
-    def composite_text(self) -> str:
-        return compose([l.text for l in self._layers if l.visible])
+    def composite_text(self, preserve_trailing_spaces: bool = False) -> str:
+        return compose(
+            [l.text for l in self._layers if l.visible],
+            preserve_trailing_spaces=preserve_trailing_spaces,
+        )
 
     def to_dict(self) -> dict:
         return {

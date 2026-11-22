@@ -199,6 +199,11 @@ def test_layers_switch_and_underlay(editor):
     assert editor.underlay_text == "" and editor.composite_text() == "bottom"
 
 
+def test_composite_text_preserves_trailing_spaces(editor):
+    editor.setPlainText("ab  ")
+    assert editor.composite_text() == "ab  "
+
+
 def test_remove_last_layer_keeps_one(editor):
     editor.remove_layer(editor.active_layer)
     assert editor.layers.count == 1 and editor.toPlainText() == ""

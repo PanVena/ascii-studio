@@ -197,7 +197,7 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
         self.layers_changed.emit()
 
     def composite_text(self) -> str:
-        return self.layers.composite_text()
+        return self.layers.composite_text(preserve_trailing_spaces=True)
 
     def lines(self) -> List[str]:
         return self.toPlainText().split("\n")

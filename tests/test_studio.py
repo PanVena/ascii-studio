@@ -213,6 +213,14 @@ def test_quick_save_writes_bound_file(app, studio, tmp_path):
     assert files.read_text(path) == "new"
 
 
+def test_save_preserves_canvas_trailing_spaces(app, studio, tmp_path):
+    path = str(tmp_path / "padded.txt")
+    ed = studio.current()
+    ed.set_lines(["ab  ", "cd  "])
+    assert studio._write(path, ed, ed.composite_text())
+    assert files.read_text(path) == "ab  \ncd  "
+
+
 def test_title_relative_to_work_dir(app, studio, tmp_path):
     settings.get().add_dir("art", str(tmp_path))
     path = str(tmp_path / "castle" / "door_1.txt")
