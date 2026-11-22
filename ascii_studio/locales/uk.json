@@ -1,4 +1,6 @@
 {
+  "toolbar_customize": "Верхня панель",
+  "toolbar_instructions": "Позначте потрібні команди та перетягніть їх у бажаному порядку.",
   "app_title": "🎨 ASCII Art Studio",
   "toolbar_main": "Інструменти",
   "detached_window_title": "Полотно",

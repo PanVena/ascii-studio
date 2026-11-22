@@ -7,7 +7,7 @@ from typing import Dict, Optional
 from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
+    QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QListWidget, QListWidgetItem, QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
     QSizePolicy, QSpinBox, QSplitter, QTabWidget, QTextEdit, QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -32,6 +32,14 @@ from .workspace import Workspace
 MODE_FIGLET, MODE_FONTS, MODE_CANVAS = 0, 1, 2
 REPO_URL = "https://github.com/PanVena/ascii-studio"
 GUIDE_COL_MAX = 1000
+
+
+TOOLBAR_GROUPS = (("file.new", "file.new_sized", "file.open", "file.save"),
+                  ("edit.duplicate", "edit.import_figlet"),
+                  ("tools.brush", "tools.chars", "tools.colors", "tools.braille"),
+                  ("view.mirror", "edit.flip_h", "edit.flip_v"),
+                  ("view.layers", "view.split", "view.animation", "view.game_fit", "view.color_preview"))
+DEFAULT_TOOLBAR = [key for group in TOOLBAR_GROUPS for key in group]
 
 
 class StudioWindow(QMainWindow):
@@ -251,6 +259,9 @@ class StudioWindow(QMainWindow):
         m.addSeparator()
         m.addAction(tr("menu_language"), self.choose_language)
 
+        m = mb.addMenu(tr("grp_settings"))
+        m.addAction(tr("toolbar_customize"), self.customize_toolbar)
+
         m = mb.addMenu(tr("menu_help"))
         m.addAction(a("help.shortcuts"))
         m.addAction(self.act_wishlist)
@@ -270,21 +281,15 @@ class StudioWindow(QMainWindow):
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.addToolBar(tb)
-        groups = (("file.new", "file.new_sized", "file.open", "file.save"),
-                  ("edit.duplicate", "edit.import_figlet"),
-                  ("tools.brush", "tools.chars", "tools.colors", "tools.braille"),
-                  ("view.mirror", "edit.flip_h", "edit.flip_v"),
-                  ("view.layers", "view.split", "view.animation", "view.game_fit", "view.color_preview"))
-        for gi, group in enumerate(groups):
-            if gi:
-                tb.addSeparator()
+        self.toolbar = tb
+        self.toolbar_buttons = []
+        for group in TOOLBAR_GROUPS:
             for key in group:
-                act = self.act(key)
-                act.setIconText(tr("tb_" + key.replace(".", "_")))
-                tb.addAction(act)
+                self.act(key).setIconText(tr("tb_" + key.replace(".", "_")))
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        tb.addWidget(spacer)
+        self.toolbar_anchor = tb.addWidget(spacer)
+        self._apply_toolbar()
         tb.addWidget(QLabel(tr("lbl_theme")))
         self.theme_picker = ThemePicker()
         tb.addWidget(self.theme_picker)
@@ -305,9 +310,56 @@ class StudioWindow(QMainWindow):
         dm.addAction(tr("menu_rename_dir"), self.work_dir_rename)
         dm.addAction(tr("menu_remove_dir"), self.work_dir_remove)
         dm.addAction(tr("menu_open_dir"), self.work_dir_open)
+        dm.addSeparator()
+        dm.addAction(tr("toolbar_customize"), self.customize_toolbar)
         manage.setMenu(dm)
         tb.addWidget(manage)
         self._refresh_work_dirs()
+
+    def _toolbar_keys(self):
+        saved = self._st.get("toolbar_actions")
+        if not isinstance(saved, list):
+            return DEFAULT_TOOLBAR.copy()
+        return list(dict.fromkeys(key for key in saved if isinstance(key, str) and key in self.actions_by_id))
+
+    def _apply_toolbar(self):
+        for action in self.toolbar_buttons:
+            self.toolbar.removeAction(action)
+            if action.isSeparator():
+                action.deleteLater()
+        self.toolbar_buttons.clear()
+        keys = self._toolbar_keys()
+        for key in keys:
+            if keys == DEFAULT_TOOLBAR and key in [group[0] for group in TOOLBAR_GROUPS[1:]]:
+                separator = self.toolbar.insertSeparator(self.toolbar_anchor)
+                self.toolbar_buttons.append(separator)
+            action = self.act(key)
+            self.toolbar.insertAction(self.toolbar_anchor, action)
+            self.toolbar_buttons.append(action)
+
+    def customize_toolbar(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("toolbar_customize"))
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(tr("toolbar_instructions")))
+        items = QListWidget()
+        items.setDragDropMode(QAbstractItemView.InternalMove)
+        layout.addWidget(items)
+        selected = self._toolbar_keys()
+        for key in dict.fromkeys([*selected, *self.actions_by_id]):
+            item = QListWidgetItem(self.act(key).text(), items)
+            item.setData(Qt.UserRole, key)
+            item.setFlags(item.flags() & ~Qt.ItemIsDropEnabled)
+            item.setCheckState(Qt.Checked if key in selected else Qt.Unchecked)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(dialog.sizeHint().width(), 480)
+        if dialog.exec() == QDialog.Accepted:
+            self._st.set("toolbar_actions", [items.item(i).data(Qt.UserRole) for i in range(items.count())
+                                             if items.item(i).checkState() == Qt.Checked])
+            self._apply_toolbar()
 
     def _build_status(self) -> None:
         sb = self.statusBar()

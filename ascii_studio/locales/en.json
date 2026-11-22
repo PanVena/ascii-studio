@@ -1,4 +1,6 @@
 {
+  "toolbar_customize": "Top toolbar",
+  "toolbar_instructions": "Check the commands to show and drag them into the order you want.",
   "app_title": "🎨 ASCII Art Studio",
   "toolbar_main": "Tools",
   "detached_window_title": "Canvas",
