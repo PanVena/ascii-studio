@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 from ... import settings
 from ...core import files
 from ...i18n import tr
-from ..file_tree import AsciiFileTree
+from ..file_tree import AsciiFileTree, TreeToggleButton
 from ..widgets import ArtView, hint
 
 
@@ -50,8 +50,11 @@ class ArtPickerDialog(QDialog):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText(tr("placeholder_search"))
         self.search_edit.setClearButtonEnabled(True)
-        lv.addWidget(self.search_edit)
         self.tree = AsciiFileTree()
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.search_edit, 1)
+        search_row.addWidget(TreeToggleButton(self.tree))
+        lv.addLayout(search_row)
         lv.addWidget(self.tree, 1)
         self.count_label = hint("")
         lv.addWidget(self.count_label)
@@ -72,19 +75,21 @@ class ArtPickerDialog(QDialog):
         self.search_edit.textChanged.connect(self._filter)
         self.tree.currentItemChanged.connect(self._on_current)
         self.tree.itemDoubleClicked.connect(lambda item, _c=0: item.childCount() == 0 and self._accept())
+        self.tree.moved.connect(lambda expanded: self._load(expanded=expanded))
         self._load()
         self.search_edit.setFocus()
 
     def folder(self) -> str:
         return self.source_combo.currentData() or settings.get().current_dir
 
-    def _load(self, *_):
+    def _load(self, *_, expanded=None):
+        self.tree.set_base_folder(self.folder())
         self._names = files.list_arts(self.folder())
         self.tree.populate(self._names)
-        self._filter(self.search_edit.text())
+        self._filter(self.search_edit.text(), expanded)
 
-    def _filter(self, text: str) -> None:
-        self.tree.apply_filter(text)
+    def _filter(self, text: str, expanded=None) -> None:
+        self.tree.apply_filter(text, expanded)
         first = self.tree.first_visible_item()
         if first is not None and first.childCount() == 0:
             self.tree.setCurrentItem(first)

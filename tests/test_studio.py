@@ -348,3 +348,18 @@ def test_guide_col_setting_persists(studio, monkeypatch):
     studio.tools.update(guide_col=80)
     studio._restore_state()
     assert studio.tools.guide_col == 120
+
+
+def test_zoom_control_changes_visible_view(studio):
+    from ascii_studio.ui.studio import MODE_CANVAS, MODE_FIGLET, MODE_FONTS
+
+    canvas = studio.add_canvas("Zoom", "ABC")
+    for mode, view in [(MODE_FIGLET, studio.output), (MODE_FONTS, studio.preview_all),
+                       (MODE_CANVAS, canvas)]:
+        studio.set_mode(mode)
+        original = view.document().defaultFont().pointSizeF()
+        assert studio.zoom_spin.value() == 100
+        studio.zoom_spin.stepUp()
+        assert abs(view.document().defaultFont().pointSizeF() - original * 1.1) < 0.01
+        studio.act("view.zoom_reset").trigger()
+        assert view.document().defaultFont().pointSizeF() == original

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ascii-studio"
-version = "1.0.1"
+version = "1.0.2"
 description = "ASCII art editor: FIGlet text, layered canvas, symmetric brush, mirror, block editing and animation preview"
 readme = "README.md"
 license = "GPL-2.0-only"

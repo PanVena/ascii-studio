@@ -1,7 +1,7 @@
 """Дрібні спільні віджети: текстові прев'ю з Ctrl+колесом, панелі, рядки «підпис — поле»."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QTextEdit, QToolButton, QVBoxLayout, QWidget
 
@@ -25,8 +25,16 @@ class _ZoomMixin:
 class ArtView(_ZoomMixin, QPlainTextEdit):
     """Read-only моноширинне прев'ю арту (без переносу, Ctrl+колесо — масштаб)."""
 
+    zoom_changed = Signal()
+
+    def wheelEvent(self, event):
+        super().wheelEvent(event)
+        if event.modifiers() & Qt.ControlModifier:
+            self.zoom_changed.emit()
+
     def __init__(self, point_size: float = 11, parent=None):
         super().__init__(parent)
+        self.base_point_size = point_size
         self.setReadOnly(True)
         self.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.setFont(mono_font(point_size))

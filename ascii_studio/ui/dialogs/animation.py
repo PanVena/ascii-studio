@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from ... import settings
 from ...core import anim_metrics, files
 from ...i18n import tr
-from ..file_tree import ASCII_FILE_TREE_ROLE, _DragSelectTree
+from ..file_tree import ASCII_FILE_TREE_ROLE, TreeToggleButton, _DragSelectTree
 from ...theme import TERMINAL_THEMES, THEME
 from ..widgets import RichArtView, hint
 from .files import dir_combo
@@ -119,11 +119,14 @@ class AnimationDialog(QDialog):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText(tr("placeholder_search"))
         self.search_edit.setClearButtonEnabled(True)
-        left.addWidget(self.search_edit)
         self.available = _DragSelectTree()
         self.available.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.available.setDragEnabled(True)
         self.available.setDefaultDropAction(Qt.CopyAction)
+        search_row = QHBoxLayout()
+        search_row.addWidget(self.search_edit, 1)
+        search_row.addWidget(TreeToggleButton(self.available))
+        left.addLayout(search_row)
         left.addWidget(self.available, 1)
         add_row = QHBoxLayout()
         btn_add = QPushButton(tr("btn_add_selected"))

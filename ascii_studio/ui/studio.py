@@ -17,7 +17,7 @@ from ..core.layers import CanvasLayers, Layer
 from ..i18n import tr
 from ..paths import resource_path
 from ..theme import DEFAULT_THEME, THEME, apply as apply_theme
-from .canvas import DEFAULT_POINT_SIZE, CanvasEditor, CanvasTools, _u16
+from .canvas import DEFAULT_POINT_SIZE, MAX_POINT_SIZE, MIN_POINT_SIZE, CanvasEditor, CanvasTools, _u16
 from .dialogs.animation import AnimationDialog
 from .dialogs.files import ArtPickerDialog, CanvasSizeDialog, SaveDialog
 from .dialogs.info import ColorPreviewDialog, GameFitDialog
@@ -371,7 +371,8 @@ class StudioWindow(QMainWindow):
         for w in (self.lbl_stats, self.lbl_markup):
             sb.addWidget(w)
         self.zoom_spin = QSpinBox()
-        self.zoom_spin.setRange(int(4 * 10), int(72 * 10))
+        self.zoom_spin.setRange(round(100 * MIN_POINT_SIZE / DEFAULT_POINT_SIZE),
+                                round(100 * MAX_POINT_SIZE / DEFAULT_POINT_SIZE))
         self.zoom_spin.setSingleStep(10)
         self.zoom_spin.setSuffix("%")
         self.zoom_spin.setKeyboardTracking(False)
@@ -407,7 +408,9 @@ class StudioWindow(QMainWindow):
         self.tools.update(palette=self.char_palette.chars())
         self.color_bar.color_chosen.connect(self.insert_color_tag)
         self.color_bar.clear_requested.connect(self.remove_color_tags)
-        self.zoom_spin.valueChanged.connect(lambda v: self._with_canvas(lambda c: c.set_point_size(v / 10)))
+        self.zoom_spin.valueChanged.connect(self._set_zoom_percent)
+        for view in (self.output, self.preview_all):
+            view.zoom_changed.connect(self._update_stats)
         self.work_dir_combo.currentIndexChanged.connect(self._on_work_dir_changed)
         self.act("tools.chars").setChecked(True)
         self._theme_group = QActionGroup(self)
@@ -650,8 +653,32 @@ class StudioWindow(QMainWindow):
             c.setFocus()
             c.canvas_actions[id_].trigger()
 
+    def _zoom_view(self):
+        mode = self.modes.currentIndex()
+        if mode == MODE_FIGLET:
+            return self.output, self.output.base_point_size
+        if mode == MODE_FONTS:
+            return self.preview_all, self.preview_all.base_point_size
+        return self.current(), DEFAULT_POINT_SIZE
+
+    def _set_zoom_percent(self, percent: int) -> None:
+        view, base = self._zoom_view()
+        if view is None:
+            return
+        size = base * percent / 100
+        if isinstance(view, CanvasEditor):
+            view.set_point_size(size)
+        else:
+            font = view.font()
+            font.setPointSizeF(size)
+            view.setFont(font)
+
     def zoom(self, steps: int) -> None:
-        self._with_canvas(lambda c: c.set_point_size(DEFAULT_POINT_SIZE) if steps == 0 else c.zoom_by(steps))
+        view, base = self._zoom_view()
+        if view is not None:
+            percent = round(100 * (view.font().pointSizeF() + steps) / base) if steps else 100
+            self._set_zoom_percent(max(self.zoom_spin.minimum(), min(self.zoom_spin.maximum(), percent)))
+            self._update_stats()
 
     # ── інструменти ─────────────────────────────────────────────────────────
 
@@ -1052,6 +1079,12 @@ class StudioWindow(QMainWindow):
             self.composite_view.setPlainText(text)
 
     def _update_stats(self) -> None:
+        view, base = self._zoom_view()
+        self.zoom_spin.setEnabled(view is not None)
+        if view is not None:
+            self.zoom_spin.blockSignals(True)
+            self.zoom_spin.setValue(round(100 * view.font().pointSizeF() / base))
+            self.zoom_spin.blockSignals(False)
         if self.modes.currentIndex() != MODE_CANVAS:
             text = getattr(self, "_figlet_text", "")
             lines = text.splitlines()
@@ -1084,9 +1117,6 @@ class StudioWindow(QMainWindow):
         if self.tools.brush and self.tools.symmetry:
             flags.append(tr(f"sym_{self.tools.symmetry}"))
         self.lbl_mode.setText(" · ".join(flags))
-        self.zoom_spin.blockSignals(True)
-        self.zoom_spin.setValue(int(round(c.font().pointSizeF() * 10)))
-        self.zoom_spin.blockSignals(False)
         self._markup(c, text)
 
     def _markup(self, c: CanvasEditor, text: str) -> None:
