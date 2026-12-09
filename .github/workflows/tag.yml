@@ -32,12 +32,11 @@ jobs:
         run: |
           import os, re, tomllib
           from pathlib import Path
-          from ascii_studio import __version__
 
           project = Path("pyproject.toml")
           package = Path("ascii_studio/__init__.py")
           current = tomllib.loads(project.read_text())["project"]["version"]
-          if current != __version__ or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", current):
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", current):
               raise SystemExit("Expected matching major.minor.patch versions")
           parts = list(map(int, current.split(".")))
           bump = os.environ["BUMP"]
@@ -46,7 +45,7 @@ jobs:
               parts[index] += 1
               parts[index + 1:] = [0] * (2 - index)
           new = ".".join(map(str, parts))
-          for path, key in [(project, "version"), (package, "__version__")]:
+          for path, key in [(package, "__version__"), (project, "version")]:
               content, count = re.subn(
                   rf'^{key} = "{re.escape(current)}"$', f'{key} = "{new}"',
                   path.read_text(), flags=re.MULTILINE,
