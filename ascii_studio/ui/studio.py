@@ -5,10 +5,10 @@ import os
 from typing import Dict, Optional
 
 from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QAction, QColor, QIcon, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QListWidget, QListWidgetItem, QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
-    QSizePolicy, QSpinBox, QSplitter, QTabWidget, QTextEdit, QToolBar, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QFormLayout, QPushButton, QComboBox, QDialog, QDialogButtonBox, QListWidget, QListWidgetItem, QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu, QMessageBox,
+    QSizePolicy, QSpinBox, QSplitter, QTabWidget, QTextEdit, QToolBar, QVBoxLayout, QWidget,
 )
 
 from .. import __version__, figlet, i18n, settings, shortcuts
@@ -22,9 +22,9 @@ from .dialogs.animation import AnimationDialog
 from .dialogs.files import ArtPickerDialog, CanvasSizeDialog, SaveDialog
 from .dialogs.info import ColorPreviewDialog, GameFitDialog
 from .dialogs.mirror import MirrorWindow
-from .dialogs.promo import STEAM_URL, WishlistDialog
+from .dialogs.promo import HIDE_KEY, STEAM_URL, WishlistDialog
 from .open_url import open_folder
-from .dialogs.shortcuts_dialog import ShortcutsDialog
+from .dialogs.shortcuts_dialog import ShortcutsPanel
 from .panels import BrushBar, CharPalette, ColorBar, FigletPanel, LayersPanel, ThemePicker, braille_bar, framed
 from .widgets import ArtView, panel
 from .workspace import Workspace
@@ -65,6 +65,7 @@ class StudioWindow(QMainWindow):
         self._build_menus()
         self._build_toolbar()
         self._build_status()
+        self._build_settings()
         self._wire()
         self._restore_state()
         if not list(self.workspace.editors()):
@@ -243,27 +244,12 @@ class StudioWindow(QMainWindow):
                     "view.detach", "view.mirror", None, "view.game_fit", "view.color_preview", "view.animation", None,
                     "view.zoom_in", "view.zoom_out", "view.zoom_reset", None, "view.next_tab", "view.prev_tab"):
             m.addAction(a(key)) if key else m.addSeparator()
-        m.addSeparator()
-        m.addAction(tr("menu_guide_col"), self.choose_guide_col)
-        self.theme_menu = m.addMenu(tr("menu_theme"))
-
         m = mb.addMenu(tr("menu_layers"))
         for act in (a("layers.add"), a("layers.up"), a("layers.down"), self.act_layer_rename, self.act_layer_remove):
             m.addAction(act)
 
-        m = mb.addMenu(tr("menu_dirs"))
-        m.addAction(tr("menu_add_dir"), self.work_dir_add)
-        m.addAction(tr("menu_rename_dir"), self.work_dir_rename)
-        m.addAction(tr("menu_remove_dir"), self.work_dir_remove)
-        m.addAction(tr("menu_open_dir"), self.work_dir_open)
-        m.addSeparator()
-        m.addAction(tr("menu_language"), self.choose_language)
-
-        m = mb.addMenu(tr("grp_settings"))
-        m.addAction(tr("toolbar_customize"), self.customize_toolbar)
-
+        mb.addAction(tr("grp_settings"), self.show_settings)
         m = mb.addMenu(tr("menu_help"))
-        m.addAction(a("help.shortcuts"))
         m.addAction(self.act_wishlist)
         m.addAction(self.act_about)
 
@@ -290,31 +276,64 @@ class StudioWindow(QMainWindow):
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.toolbar_anchor = tb.addWidget(spacer)
         self._apply_toolbar()
-        tb.addWidget(QLabel(tr("lbl_theme")))
+
+    def _build_settings(self):
+        self.settings_dialog = QDialog(self)
+        self.settings_dialog.setWindowTitle(tr("grp_settings"))
+        self.settings_dialog.resize(680, 540)
+        layout = QVBoxLayout(self.settings_dialog)
+        self.settings_tabs = QTabWidget()
+        layout.addWidget(self.settings_tabs)
+
+        general = QWidget()
+        form = QFormLayout(general)
+        self.settings_tabs.addTab(general, tr("settings_general"))
         self.theme_picker = ThemePicker()
-        tb.addWidget(self.theme_picker)
-        tb.addSeparator()
-        tb.addWidget(QLabel(tr("lbl_workdir")))
+        form.addRow(tr("lbl_theme"), self.theme_picker)
+        language = QComboBox()
+        for code, name in i18n.LANGUAGES.items():
+            language.addItem(name, code)
+        language.setCurrentIndex(max(0, language.findData(self._st.lang)))
+        language.currentIndexChanged.connect(lambda: self._set_language(language.currentData()))
+        form.addRow(tr("dlg_lang_label"), language)
+        self.guide_spin = QSpinBox()
+        self.guide_spin.setRange(0, GUIDE_COL_MAX)
+        self.guide_spin.setValue(self.tools.guide_col)
+        self.guide_spin.valueChanged.connect(self._set_guide_col)
+        form.addRow(tr("dlg_guide_label"), self.guide_spin)
+        self.hide_wishlist = QCheckBox(tr("settings_hide_wishlist"))
+        self.hide_wishlist.toggled.connect(lambda hidden: self._st.set(HIDE_KEY, hidden))
+        form.addRow(self.hide_wishlist)
+
+        folders = QWidget()
+        folder_layout = QVBoxLayout(folders)
+        self.settings_tabs.addTab(folders, tr("menu_dirs").replace("&", ""))
         self.work_dir_combo = QComboBox()
-        self.work_dir_combo.setMinimumWidth(120)
-        self.work_dir_combo.setMaximumWidth(220)
-        self.work_dir_combo.setToolTip(tr("tt_workdir"))
-        tb.addWidget(self.work_dir_combo)
-        manage = QToolButton()
-        manage.setText("⚙")
-        manage.setToolTip(tr("tt_manage"))
-        manage.setPopupMode(QToolButton.InstantPopup)
-        manage.setFocusPolicy(Qt.NoFocus)
-        dm = QMenu(manage)
-        dm.addAction(tr("menu_add_dir"), self.work_dir_add)
-        dm.addAction(tr("menu_rename_dir"), self.work_dir_rename)
-        dm.addAction(tr("menu_remove_dir"), self.work_dir_remove)
-        dm.addAction(tr("menu_open_dir"), self.work_dir_open)
-        dm.addSeparator()
-        dm.addAction(tr("toolbar_customize"), self.customize_toolbar)
-        manage.setMenu(dm)
-        tb.addWidget(manage)
+        folder_layout.addWidget(QLabel(tr("lbl_workdir")))
+        folder_layout.addWidget(self.work_dir_combo)
+        for label, slot in (("menu_add_dir", self.work_dir_add), ("menu_rename_dir", self.work_dir_rename),
+                            ("menu_remove_dir", self.work_dir_remove), ("menu_open_dir", self.work_dir_open)):
+            button = QPushButton(tr(label))
+            button.clicked.connect(slot)
+            folder_layout.addWidget(button)
+        folder_layout.addStretch()
         self._refresh_work_dirs()
+
+        self.settings_tabs.addTab(self._toolbar_page(), tr("toolbar_main"))
+        self.shortcuts_panel = ShortcutsPanel()
+        self.settings_tabs.addTab(self.shortcuts_panel, tr("shortcuts_title"))
+        close = QDialogButtonBox(QDialogButtonBox.Close)
+        close.button(QDialogButtonBox.Close).setText(tr("btn_close"))
+        close.rejected.connect(self.settings_dialog.reject)
+        layout.addWidget(close)
+
+    def show_settings(self):
+        self.settings_tabs.setCurrentIndex(0)
+        self._open_settings()
+
+    def _open_settings(self):
+        self.hide_wishlist.setChecked(bool(self._st.get(HIDE_KEY, False)))
+        self.settings_dialog.exec()
 
     def _toolbar_keys(self):
         saved = self._st.get("toolbar_actions")
@@ -337,10 +356,9 @@ class StudioWindow(QMainWindow):
             self.toolbar.insertAction(self.toolbar_anchor, action)
             self.toolbar_buttons.append(action)
 
-    def customize_toolbar(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle(tr("toolbar_customize"))
-        layout = QVBoxLayout(dialog)
+    def _toolbar_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
         layout.addWidget(QLabel(tr("toolbar_instructions")))
         items = QListWidget()
         items.setDragDropMode(QAbstractItemView.InternalMove)
@@ -351,15 +369,14 @@ class StudioWindow(QMainWindow):
             item.setData(Qt.UserRole, key)
             item.setFlags(item.flags() & ~Qt.ItemIsDropEnabled)
             item.setCheckState(Qt.Checked if key in selected else Qt.Unchecked)
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        dialog.resize(dialog.sizeHint().width(), 480)
-        if dialog.exec() == QDialog.Accepted:
+        def save_toolbar():
             self._st.set("toolbar_actions", [items.item(i).data(Qt.UserRole) for i in range(items.count())
                                              if items.item(i).checkState() == Qt.Checked])
             self._apply_toolbar()
+
+        items.itemChanged.connect(save_toolbar)
+        items.model().rowsMoved.connect(save_toolbar)
+        return page
 
     def _build_status(self) -> None:
         sb = self.statusBar()
@@ -379,11 +396,6 @@ class StudioWindow(QMainWindow):
         self.zoom_spin.setToolTip(tr("tt_zoom"))
         for w in (self.lbl_cursor, self.lbl_mode, self.zoom_spin):
             sb.addPermanentWidget(w)
-        keys = QToolButton()
-        keys.setDefaultAction(self.act("help.shortcuts"))
-        keys.setText(tr("tt_kbd"))
-        keys.setFocusPolicy(Qt.NoFocus)
-        sb.addPermanentWidget(keys)
 
     def _wire(self) -> None:
         self._stats_timer = QTimer(self)
@@ -413,15 +425,6 @@ class StudioWindow(QMainWindow):
             view.zoom_changed.connect(self._update_stats)
         self.work_dir_combo.currentIndexChanged.connect(self._on_work_dir_changed)
         self.act("tools.chars").setChecked(True)
-        self._theme_group = QActionGroup(self)
-        names = list(self.theme_picker.combo.itemText(i) for i in range(self.theme_picker.combo.count()))
-        for i, name in enumerate(names):
-            act = self.theme_menu.addAction(name)
-            act.setCheckable(True)
-            self._theme_group.addAction(act)
-            act.triggered.connect(lambda _=False, idx=i: self.theme_picker.combo.setCurrentIndex(idx))
-        self.theme_picker.combo.currentIndexChanged.connect(
-            lambda i: self._theme_group.actions()[i].setChecked(True) if 0 <= i < len(self._theme_group.actions()) else None)
 
     # ── стан вікна ──────────────────────────────────────────────────────────
 
@@ -431,11 +434,12 @@ class StudioWindow(QMainWindow):
         if isinstance(geo, str):
             self.restoreGeometry(QByteArray.fromBase64(geo.encode()))
         self.theme_picker.set_theme(st.get("theme", DEFAULT_THEME), st.get("custom_colors"))
-        acts = self._theme_group.actions()
-        if 0 <= self.theme_picker.combo.currentIndex() < len(acts):
-            acts[self.theme_picker.combo.currentIndex()].setChecked(True)
         guide = st.get("guide_col", 80)
-        self.tools.update(guide_col=guide if isinstance(guide, int) and 0 <= guide <= GUIDE_COL_MAX else 80)
+        guide = guide if isinstance(guide, int) and 0 <= guide <= GUIDE_COL_MAX else 80
+        self.guide_spin.blockSignals(True)
+        self.guide_spin.setValue(guide)
+        self.guide_spin.blockSignals(False)
+        self.tools.update(guide_col=guide)
         font = st.get("figlet_font")
         if font:
             self.figlet_panel.set_font_name(font)
@@ -969,7 +973,8 @@ class StudioWindow(QMainWindow):
         AnimationDialog(series, 0.3, self, dir_index=folder_idx).exec()
 
     def show_shortcuts(self) -> None:
-        ShortcutsDialog(self).exec()
+        self.settings_tabs.setCurrentWidget(self.shortcuts_panel)
+        self._open_settings()
 
     def show_about(self) -> None:
         QMessageBox.about(self, tr("about_title"),
@@ -997,10 +1002,10 @@ class StudioWindow(QMainWindow):
 
     def work_dir_add(self) -> None:
         start = self._st.current_dir if self._st.dirs() else os.path.expanduser("~")
-        path = QFileDialog.getExistingDirectory(self, tr("dlg_add_dir"), start)
+        path = QFileDialog.getExistingDirectory(self.settings_dialog, tr("dlg_add_dir"), start)
         if not path:
             return
-        name, ok = QInputDialog.getText(self, tr("dlg_dir_name"), tr("dlg_dir_name_label"), text=os.path.basename(path))
+        name, ok = QInputDialog.getText(self.settings_dialog, tr("dlg_dir_name"), tr("dlg_dir_name_label"), text=os.path.basename(path))
         if ok and name.strip():
             self._st.add_dir(name.strip(), path)
             self._refresh_work_dirs()
@@ -1008,7 +1013,7 @@ class StudioWindow(QMainWindow):
     def work_dir_rename(self) -> None:
         idx, dirs = self.work_dir_combo.currentIndex(), self._st.dirs()
         if 0 <= idx < len(dirs):
-            name, ok = QInputDialog.getText(self, tr("dlg_rename"), tr("dlg_new_name"), text=dirs[idx]["name"])
+            name, ok = QInputDialog.getText(self.settings_dialog, tr("dlg_rename"), tr("dlg_new_name"), text=dirs[idx]["name"])
             if ok and name.strip():
                 self._st.rename_dir(idx, name.strip())
                 self._refresh_work_dirs()
@@ -1016,7 +1021,7 @@ class StudioWindow(QMainWindow):
     def work_dir_remove(self) -> None:
         idx, dirs = self.work_dir_combo.currentIndex(), self._st.dirs()
         if 0 <= idx < len(dirs) and QMessageBox.question(
-                self, tr("msg_remove_dir"), tr("msg_remove_dir_body", name=dirs[idx]["name"])) == QMessageBox.Yes:
+                self.settings_dialog, tr("msg_remove_dir"), tr("msg_remove_dir_body", name=dirs[idx]["name"])) == QMessageBox.Yes:
             self._st.remove_dir(idx)
             self._refresh_work_dirs()
 
@@ -1024,21 +1029,14 @@ class StudioWindow(QMainWindow):
         if self._st.dirs() and os.path.isdir(self._st.current_dir):
             open_folder(self._st.current_dir)
 
-    def choose_guide_col(self) -> None:
-        col, ok = QInputDialog.getInt(self, tr("dlg_guide_title"), tr("dlg_guide_label"),
-                                      self.tools.guide_col, 0, GUIDE_COL_MAX)
-        if ok:
-            self.tools.update(guide_col=col)
-            self._st.set("guide_col", col)
+    def _set_guide_col(self, col: int) -> None:
+        self.tools.update(guide_col=col)
+        self._st.set("guide_col", col)
 
-    def choose_language(self) -> None:
-        codes = list(i18n.LANGUAGES)
-        labels = [i18n.LANGUAGES[c] for c in codes]
-        current = codes.index(self._st.lang) if self._st.lang in codes else 0
-        choice, ok = QInputDialog.getItem(self, tr("dlg_lang_title"), tr("dlg_lang_label"), labels, current, False)
-        if ok and codes[labels.index(choice)] != self._st.lang:
-            self._st.lang = codes[labels.index(choice)]
-            QMessageBox.information(self, tr("dlg_lang_title"), tr("msg_lang_restart"))
+    def _set_language(self, code: str) -> None:
+        if code != self._st.lang:
+            self._st.lang = code
+            QMessageBox.information(self.settings_dialog, tr("dlg_lang_title"), tr("msg_lang_restart"))
 
     # ── статус ──────────────────────────────────────────────────────────────
 

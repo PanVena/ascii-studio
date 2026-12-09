@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QPushButton,
-    QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ... import settings, shortcuts
@@ -53,11 +53,9 @@ class KeyCaptureDialog(QDialog):
         self.accept()
 
 
-class ShortcutsDialog(QDialog):
+class ShortcutsPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("shortcuts_title"))
-        self.resize(720, 640)
         self._mgr = shortcuts.manager()
         lay = QVBoxLayout(self)
         self.search = QLineEdit()
@@ -76,14 +74,9 @@ class ShortcutsDialog(QDialog):
         self.conflicts.setWordWrap(True)
         lay.addWidget(self.conflicts)
         lay.addWidget(hint(tr("shortcuts_hint")))
-        bb = QDialogButtonBox(QDialogButtonBox.Close | QDialogButtonBox.Reset)
-        bb.button(QDialogButtonBox.Close).setText(tr("btn_close"))
-        bb.button(QDialogButtonBox.Reset).setText(tr("btn_reset_all"))
-        bb.button(QDialogButtonBox.Reset).clicked.connect(self._reset_all)
-        bb.button(QDialogButtonBox.Reset).setAutoDefault(False)
-        bb.button(QDialogButtonBox.Close).setDefault(True)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
+        reset = QPushButton(tr("btn_reset_all"))
+        reset.clicked.connect(self._reset_all)
+        lay.addWidget(reset)
         self.search.textChanged.connect(self._filter)
         self._build()
 

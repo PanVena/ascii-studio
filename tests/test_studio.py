@@ -334,16 +334,12 @@ def test_open_url_uses_xdg_open_with_clean_env(monkeypatch):
     assert env["LD_LIBRARY_PATH"] == "/usr/lib"
 
 
-def test_guide_col_setting_persists(studio, monkeypatch):
-    from ascii_studio import settings
-    from ascii_studio.ui import studio as studio_mod
+def test_guide_col_setting_persists(studio):
     assert studio.tools.guide_col == 80
-    monkeypatch.setattr(studio_mod.QInputDialog, "getInt", staticmethod(lambda *a, **k: (0, True)))
-    studio.choose_guide_col()
+    studio.guide_spin.setValue(0)
     assert studio.tools.guide_col == 0
     assert settings.get().get("guide_col") == 0
-    monkeypatch.setattr(studio_mod.QInputDialog, "getInt", staticmethod(lambda *a, **k: (120, True)))
-    studio.choose_guide_col()
+    studio.guide_spin.setValue(120)
     settings.reset(settings.get().path)
     studio.tools.update(guide_col=80)
     studio._restore_state()

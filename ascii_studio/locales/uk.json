@@ -278,6 +278,8 @@
   "btn_down": "↓ Вниз",
   "btn_remove": "✕ Прибрати",
   "anim_keys_hint": "Del — прибрати, Ctrl+C/X/V — копіювати/вирізати/вставити кадри, перетягування — порядок",
+  "settings_general": "Загальні",
+  "settings_hide_wishlist": "Приховувати вікно списку бажаного Steam під час запуску",
   "grp_settings": "Налаштування",
   "lbl_delay": "Затримка:",
   "lbl_delay_sec": " с",
