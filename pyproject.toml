@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ascii-studio"
-version = "1.0.3"
+version = "1.0.2"
 description = "ASCII art editor: FIGlet text, layered canvas, symmetric brush, mirror, block editing and animation preview"
 readme = "README.md"
 license = "GPL-2.0-only"
@@ -21,7 +21,7 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-build = ["pyinstaller>=6"]
+build = ["pyinstaller>=6", "Pillow"]
 
 [project.urls]
 Homepage = "https://github.com/PanVena/ascii-studio"

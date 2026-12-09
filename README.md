@@ -29,7 +29,7 @@ python -m ascii_studio            # or: python -m ascii_studio art.txt
 
 or install it: `pip install .` → `ascii-studio`.
 
-Standalone build: `pip install pyinstaller && python build.py` (output in `build/dist/`).
+Standalone build: `python -m pip install ".[build]" && python build.py` (output in `build/dist/`).
 
 ## Files
 
@@ -37,6 +37,12 @@ Arts are plain UTF-8 `.txt` files. A multi-layer canvas also writes `<name>.laye
 the `.txt` always contains the flattened composite, so other tools can read it.
 Settings live in `~/.config/ascii_studio/config.json` (`%APPDATA%\ascii_studio` on Windows;
 override with `ASCII_STUDIO_CONFIG`).
+
+Linux x86-64 releases include a portable AppImage. Run `chmod +x ASCIIStudio-Linux-X64.AppImage`, then `./ASCIIStudio-Linux-X64.AppImage`. After installing `.[build]`, run `bash build_linux_local.sh` to build the same AppImage as GitHub Actions. The script downloads appimagetool 1.9.1 on first use.
+
+## Cloud builds and releases
+
+Run **Build and release ASCII Studio** from GitHub Actions on a branch to download test builds for Windows, Linux and macOS. For a release, run **Bump version and tag** on the release branch and choose `patch`, `minor`, `major` or `none`. It pushes the version commit and tag together and starts the build. Alternatively, update the version in `pyproject.toml` and `ascii_studio/__init__.py`, then push the matching tag (for example, `v1.0.3`). After all three packaged editors pass their startup checks, the workflow attaches the archives to a draft GitHub Release. Review the draft and select **Publish release** to make it public.
 
 ## Tests
 

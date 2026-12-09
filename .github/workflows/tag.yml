@@ -1,0 +1,70 @@
+name: Bump version and tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major, none]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set version
+        env:
+          BUMP: ${{ inputs.bump }}
+        shell: python
+        run: |
+          import os, re, tomllib
+          from pathlib import Path
+          from ascii_studio import __version__
+
+          project = Path("pyproject.toml")
+          package = Path("ascii_studio/__init__.py")
+          current = tomllib.loads(project.read_text())["project"]["version"]
+          if current != __version__ or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", current):
+              raise SystemExit("Expected matching major.minor.patch versions")
+          parts = list(map(int, current.split(".")))
+          bump = os.environ["BUMP"]
+          if bump != "none":
+              index = ["major", "minor", "patch"].index(bump)
+              parts[index] += 1
+              parts[index + 1:] = [0] * (2 - index)
+          new = ".".join(map(str, parts))
+          for path, key in [(project, "version"), (package, "__version__")]:
+              content, count = re.subn(
+                  rf'^{key} = "{re.escape(current)}"$', f'{key} = "{new}"',
+                  path.read_text(), flags=re.MULTILINE,
+              )
+              if count != 1:
+                  raise SystemExit(f"Could not update {path}")
+              path.write_text(content)
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              print(f"TAG=v{new}", file=out)
+      - name: Push branch and tag together
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pyproject.toml ascii_studio/__init__.py
+          if ! git diff --cached --quiet; then git commit -m "Release $TAG"; fi
+          git tag -a "$TAG" -m "Release $TAG"
+          git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/$TAG"
+      - name: Start build for tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --ref "$TAG"

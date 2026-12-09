@@ -25,6 +25,17 @@ def main(argv=None) -> int:
     win.show()
     from PySide6.QtCore import QTimer
     from .ui.dialogs.promo import should_show
-    if should_show():
+    if argv[1:] == ["--smoke-test"]:
+        from PySide6.QtGui import QPixmap
+        from . import figlet
+        from .paths import resource_path
+
+        if QPixmap(resource_path("icon.png")).isNull():
+            raise RuntimeError("Bundled icon could not be loaded")
+        for font in ("standard", figlet.DEFAULT_FONT):
+            if not figlet.render("ASCII", font=font).strip():
+                raise RuntimeError(f"FIGlet render failed for {font}")
+        QTimer.singleShot(0, app.quit)
+    elif should_show():
         QTimer.singleShot(400, lambda: win.show_wishlist(startup=True))
     return app.exec()
