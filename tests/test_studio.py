@@ -31,6 +31,17 @@ def test_every_spec_has_label(app):
         assert not spec.label.startswith("act_"), spec.id
 
 
+def test_brush_bar_control_heights_are_uniform(app, studio):
+    controls = [
+        *studio.brush_bar.mono_buttons,
+        studio.brush_bar.custom_edit,
+        studio.brush_bar.erase_btn,
+        studio.brush_bar.fill_btn,
+        studio.brush_bar.sym_combo,
+    ]
+    assert len({control.height() for control in controls}) == 1
+
+
 def test_override_applies_to_bound_actions(app):
     mgr = shortcuts.ShortcutManager()
     from PySide6.QtGui import QAction
@@ -169,6 +180,31 @@ def test_mirror_join_builds_symmetric_art(app, studio):
     out, region = mw.result()
     assert region == "layer"
     assert out.split("\n") == ["╭──╮", "│  │", "│  │", "╰──╯"]
+
+
+def test_mirror_window_two_axes_at_once(app, studio):
+    """У вікні дзеркала можна увімкнути обидві осі одночасно (верх↔низ + право↔ліво)."""
+    c = studio.current()
+    c.setPlainText("12\n34")
+    studio.act("view.mirror").setChecked(True)
+    mw = studio._mirror
+    show(app, mw)
+    mw.set_axis(mirror.HV)
+    assert mw.axis() == mirror.HV
+    assert mw.axis_buttons[mirror.H].isChecked() and mw.axis_buttons[mirror.V].isChecked()
+    assert mw.result()[0] == "43\n21"
+    mw.axis_buttons[mirror.V].setChecked(False)
+    assert mw.axis() == mirror.H
+    mw.set_axis(mirror.HV)
+    assert mw.axis() == mirror.HV
+
+
+def test_fill_toggle_shows_brush_and_state(app, studio):
+    studio.act("tools.fill").setChecked(True)
+    assert studio.tools.fill and studio.tools.brush
+    assert studio.brush_bar.fill_btn.isChecked()
+    studio.act("tools.fill").setChecked(False)
+    assert not studio.tools.fill
 
 
 def test_mirror_composite_cannot_apply(app, studio):

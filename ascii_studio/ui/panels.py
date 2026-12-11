@@ -360,9 +360,10 @@ class CharPalette(QWidget):
 
 
 class BrushBar(QWidget):
-    """Кисть: символ (монохромки або будь-який), гумка, симетрія."""
+    """Кисть: символ (монохромки або будь-який), гумка, заповнювач, симетрія."""
     char_changed = Signal(str)
     symmetry_changed = Signal(str)
+    fill_changed = Signal(bool)
 
     MONO = ("█", "▓", "▒", "░")
 
@@ -390,7 +391,7 @@ class BrushBar(QWidget):
             lay.addWidget(b)
         self.custom_edit = QLineEdit()
         self.custom_edit.setMaxLength(1)
-        self.custom_edit.setFixedWidth(34)
+        self.custom_edit.setFixedSize(34, 24)
         self.custom_edit.setAlignment(Qt.AlignCenter)
         self.custom_edit.setPlaceholderText("…")
         self.custom_edit.setToolTip(tr("tt_brush_custom"))
@@ -400,8 +401,18 @@ class BrushBar(QWidget):
         self.erase_btn.setCheckable(True)
         self.erase_btn.setFocusPolicy(Qt.NoFocus)
         self.erase_btn.setToolTip(tr("tt_brush_erase"))
+        self.erase_btn.setFixedSize(86, 24)
         self.group.addButton(self.erase_btn)
         lay.addWidget(self.erase_btn)
+        self.fill_btn = QToolButton()
+        self.fill_btn.setObjectName("glyph")
+        self.fill_btn.setText(tr("act_tools_fill"))
+        self.fill_btn.setCheckable(True)
+        self.fill_btn.setFocusPolicy(Qt.NoFocus)
+        self.fill_btn.setToolTip(tr("tt_brush_fill"))
+        self.fill_btn.setFixedSize(100, 24)
+        self.fill_btn.toggled.connect(self.fill_changed)
+        lay.addWidget(self.fill_btn)
         lay.addSpacing(10)
         sym = QLabel(tr("lbl_symmetry"))
         sym.setObjectName("section")
@@ -410,6 +421,7 @@ class BrushBar(QWidget):
         for key, label in (("", "sym_off"), (mirror.H, "sym_h"), (mirror.V, "sym_v"), (mirror.HV, "sym_hv")):
             self.sym_combo.addItem(tr(label), key)
         self.sym_combo.setToolTip(tr("tt_symmetry"))
+        self.sym_combo.setFixedSize(96, 24)
         lay.addWidget(self.sym_combo)
         lay.addStretch()
         self.mono_buttons[0].setChecked(True)

@@ -36,7 +36,7 @@ GUIDE_COL_MAX = 1000
 
 TOOLBAR_GROUPS = (("file.new", "file.new_sized", "file.open", "file.save"),
                   ("edit.duplicate", "edit.import_figlet"),
-                  ("tools.brush", "tools.chars", "tools.colors", "tools.braille"),
+                  ("tools.brush", "tools.fill", "tools.chars", "tools.colors", "tools.braille"),
                   ("view.mirror", "edit.flip_h", "edit.flip_v"),
                   ("view.layers", "view.split", "view.animation", "view.game_fit", "view.color_preview"))
 DEFAULT_TOOLBAR = [key for group in TOOLBAR_GROUPS for key in group]
@@ -95,7 +95,7 @@ class StudioWindow(QMainWindow):
             "help.shortcuts": self.show_shortcuts,
         }
         toggles = {
-            "tools.brush": self.set_brush, "tools.braille": self._toggle_bar("braille"),
+            "tools.brush": self.set_brush, "tools.fill": self.set_fill, "tools.braille": self._toggle_bar("braille"),
             "tools.colors": self._toggle_bar("colors"), "tools.chars": self._toggle_bar("chars"),
             "view.layers": self.set_layers_visible, "view.split": self.set_split, "view.mirror": self.set_mirror_visible,
         }
@@ -236,7 +236,7 @@ class StudioWindow(QMainWindow):
         block.aboutToShow.connect(lambda: self._refresh_hint_texts(block))
 
         m = mb.addMenu(tr("menu_tools"))
-        for key in ("tools.brush", "tools.eraser", "tools.symmetry", None, "tools.chars", "tools.colors", "tools.braille"):
+        for key in ("tools.brush", "tools.fill", "tools.eraser", "tools.symmetry", None, "tools.chars", "tools.colors", "tools.braille"):
             m.addAction(a(key)) if key else m.addSeparator()
 
         m = mb.addMenu(tr("menu_view"))
@@ -415,6 +415,7 @@ class StudioWindow(QMainWindow):
         self.theme_picker.changed.connect(self._on_theme)
         self.brush_bar.char_changed.connect(lambda ch: self.tools.update(brush_char=ch))
         self.brush_bar.symmetry_changed.connect(lambda s: self.tools.update(symmetry=s))
+        self.brush_bar.fill_changed.connect(lambda on: self.tools.update(fill=on))
         self.char_palette.char_clicked.connect(self.insert_text)
         self.char_palette.palette_changed.connect(lambda chars: self.tools.update(palette=chars))
         self.tools.update(palette=self.char_palette.chars())
@@ -691,6 +692,14 @@ class StudioWindow(QMainWindow):
         self._bars["brush"].setVisible(bool(on))
         if self.act("tools.brush").isChecked() != bool(on):
             self.act("tools.brush").setChecked(bool(on))
+
+    def set_fill(self, on: bool) -> None:
+        """Заповнювач: замість лінії заповнює всю область між точками натиску й відпуску миші."""
+        if on and not self.tools.brush:
+            self.set_brush(True)
+        self.tools.update(fill=bool(on))
+        if self.brush_bar.fill_btn.isChecked() != bool(on):
+            self.brush_bar.fill_btn.setChecked(bool(on))
 
     def select_eraser(self) -> None:
         self.act("tools.brush").setChecked(True)
@@ -1112,6 +1121,8 @@ class StudioWindow(QMainWindow):
         flags = [tr("mode_ovr") if c.overwriteMode() else tr("mode_ins")]
         if self.tools.brush:
             flags.append(tr("mode_brush"))
+            if self.tools.fill:
+                flags.append(tr("mode_fill"))
         if self.tools.brush and self.tools.symmetry:
             flags.append(tr(f"sym_{self.tools.symmetry}"))
         self.lbl_mode.setText(" · ".join(flags))

@@ -39,13 +39,14 @@ def _cp(text: str, u16: int) -> int:
 
 
 class CanvasTools(QObject):
-    """Спільний стан інструментів для всіх полотен (кисть, символ, симетрія, палітра)."""
+    """Спільний стан інструментів для всіх полотен (кисть, символ, заповнювач, симетрія, палітра)."""
     changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.brush = False
         self.brush_char = "█"
+        self.fill = False
         self.symmetry = ""
         self.palette = ""
         self.guide_col = 80
@@ -145,6 +146,8 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
         self._loading = False
         self._painting = False
         self._last_cell = None
+        self._fill_start: Optional[tuple[int, int]] = None
+        self._fill_end: Optional[tuple[int, int]] = None
         self._stroke_dims = (0, 0)
         self._stroke_cursor: Optional[QTextCursor] = None
         self._underlay = ""
@@ -208,9 +211,10 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
 
     def _on_tools_changed(self) -> None:
         self.setStyleSheet(canvas_style(self.tools.bg, self.tools.fg))
-        if self.tools.brush != getattr(self, "_brush_active", None):
+        if self.tools.brush != getattr(self, "_brush_active", None) or self.tools.fill != getattr(self, "_fill_active", None):
             self._end_stroke()
             self._brush_active = self.tools.brush
+            self._fill_active = self.tools.fill
             self.viewport().setCursor(Qt.CrossCursor if self.tools.brush else Qt.IBeamCursor)
         self.viewport().update()
         self._nums.update()
@@ -317,7 +321,7 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
             x = int(o.x() + self.tools.guide_col * adv)
             p.setPen(QPen(QColor(THEME["border"]), 1, Qt.DashLine))
             p.drawLine(x, 0, x, self.viewport().height())
-        if self.tools.brush and self.tools.symmetry:
+        if self.tools.symmetry:
             rows, cols = self._stroke_dims if self._painting else self.grid_size()
             pen = QPen(QColor(THEME["accent"]), 1, Qt.DashDotLine)
             p.setPen(pen)
@@ -327,6 +331,13 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
             if self.tools.symmetry in (mirror.V, mirror.HV) and rows:
                 y = int(o.y() + rows * lh / 2)
                 p.drawLine(0, y, self.viewport().width(), y)
+        if self.tools.brush and self.tools.fill and self._painting and self._fill_start is not None and self._fill_end is not None:
+            r0, r1 = sorted((self._fill_start[0], self._fill_end[0]))
+            c0, c1 = sorted((self._fill_start[1], self._fill_end[1]))
+            x = int(o.x() + c0 * adv)
+            y = int(o.y() + r0 * lh)
+            p.setPen(QPen(QColor(THEME["accent"]), 1, Qt.DashLine))
+            p.drawRect(x, y, (c1 - c0 + 1) * adv - 1, (r1 - r0 + 1) * lh - 1)
         p.end()
         super().paintEvent(event)
 
@@ -394,14 +405,50 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
             self._stroke_cursor = None
         self._painting = False
         self._last_cell = None
+        self._fill_start = None
+        self._fill_end = None
+
+    def _fill_rect(self, a: tuple[int, int], b: tuple[int, int]) -> None:
+        """Заповнює прямокутник від a до b символом кисті; при симетрії — і дзеркальний прямокутник.
+
+        Область може бути порожньою або заповненою: рядки/колонки доповнюються, якщо
+        прямокутник виходить за межі полотна. Один крок undo.
+        """
+        ch = self.tools.brush_char
+        r0, r1 = sorted((a[0], b[0]))
+        c0, c1 = sorted((a[1], b[1]))
+        rows, cols = self._stroke_dims
+        targets = [(r0, r1, c0, c1, ch)]
+        if self.tools.symmetry:
+            if self.tools.symmetry in (mirror.H, mirror.HV) and cols > 0:
+                targets.append((r0, r1, cols - 1 - c1, cols - 1 - c0, mirror.mirror_char(ch, mirror.H)))
+            if self.tools.symmetry in (mirror.V, mirror.HV) and rows > 0:
+                targets.append((rows - 1 - r1, rows - 1 - r0, c0, c1, mirror.mirror_char(ch, mirror.V)))
+            if self.tools.symmetry == mirror.HV and rows > 0 and cols > 0:
+                targets.append((rows - 1 - r1, rows - 1 - r0, cols - 1 - c1, cols - 1 - c0, mirror.mirror_char(ch, mirror.HV)))
+        lines = self.lines()
+        if ch != " ":
+            lines = textgrid.ensure_rows(lines, max(t[1] for t in targets) + 1)
+            w = max([textgrid.max_width(lines)] + [t[3] + 1 for t in targets])
+            lines = [l.ljust(w) for l in lines]
+        for r0_, r1_, c0_, c1_, ch_ in targets:
+            for r in range(r0_, min(r1_ + 1, len(lines))):
+                row = lines[r]
+                if len(row) < c1_ + 1:
+                    continue
+                lines[r] = row[:c0_] + ch_ * (c1_ - c0_ + 1) + row[c1_ + 1:]
+        self.set_lines(lines)
 
     def mousePressEvent(self, event):
         if self.tools.brush and event.button() == Qt.LeftButton:
             self.setFocus(Qt.MouseFocusReason)
             cell = self.cell_at(event.position().toPoint())
             self._begin_stroke()
-            self._stamp(*cell)
-            self._last_cell = cell
+            if self.tools.fill:
+                self._fill_start = self._fill_end = cell
+            else:
+                self._stamp(*cell)
+                self._last_cell = cell
             event.accept()
             return
         super().mousePressEvent(event)
@@ -410,7 +457,11 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
         if self.tools.brush and (event.buttons() & Qt.LeftButton):
             if self._painting:
                 cell = self.cell_at(event.position().toPoint())
-                if cell != self._last_cell:
+                if self.tools.fill:
+                    if cell != self._fill_end:
+                        self._fill_end = cell
+                        self.viewport().update()
+                elif cell != self._last_cell:
                     for r, c in self.cells_between(self._last_cell, cell):
                         self._stamp(r, c)
                     self._last_cell = cell
@@ -422,7 +473,10 @@ class CanvasEditor(shortcuts.CanvasShortcutFilter, QPlainTextEdit):
         if self.tools.brush and event.button() == Qt.LeftButton:
             if self._painting:
                 cell = self.cell_at(event.position().toPoint())
-                if cell != self._last_cell:
+                if self.tools.fill:
+                    self._fill_end = cell
+                    self._fill_rect(self._fill_start, cell)
+                elif cell != self._last_cell:
                     for r, c in self.cells_between(self._last_cell, cell):
                         self._stamp(r, c)
                 self._end_stroke()

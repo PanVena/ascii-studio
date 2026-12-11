@@ -1,9 +1,10 @@
 """Вікно «Дзеркало»: живе відображення виділення / шару / композиту поточного полотна.
 
-Осі: ⇋ ліво↔право, ⇵ верх↔низ, ✛ поворот на 180°. Режим «Склеїти» показує оригінал
-разом із відображенням (симетричний арт із половинки), «Спільна вісь» — без
-подвоєння центральної колонки/рядка. Результат можна застосувати до полотна
-(один крок undo), відкрити новою вкладкою чи скопіювати.
+Осі: ⇋ ліво↔право, ⇵ верх↔низ; ⇋ і ⇵ можна увімкнути одночасно (✛ — те саме, що
+поворот на 180°). Режим «Склеїти» показує оригінал разом із відображенням
+(симетричний арт із половинки), «Спільна вісь» — без подвоєння центральної
+колонки/рядка. Результат можна застосувати до полотна (один крок undo),
+відкрити новою вкладкою чи скопіювати.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QToolButton,
+    QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QToolButton,
     QVBoxLayout, QWidget,
 )
 
@@ -38,6 +39,10 @@ class MirrorWindow(QWidget):
         self._editor: Optional[CanvasEditor] = None
         self.addActions(actions)
         st = settings.get()
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(60)
+        self._timer.timeout.connect(self.refresh)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
@@ -50,7 +55,6 @@ class MirrorWindow(QWidget):
         self.source_combo.setCurrentIndex(max(0, SOURCES.index(st.get("mirror_source", "auto")) if st.get("mirror_source") in SOURCES else 0))
         top.addWidget(self.source_combo)
         top.addSpacing(8)
-        self.axis_group = QButtonGroup(self)
         self.axis_buttons = {}
         for axis, label in ((mirror.H, "⇋"), (mirror.V, "⇵"), (mirror.HV, "✛")):
             b = QToolButton()
@@ -59,10 +63,9 @@ class MirrorWindow(QWidget):
             b.setFocusPolicy(Qt.NoFocus)
             b.setToolTip(tr(f"tt_axis_{axis}"))
             b.setFixedWidth(34)
-            self.axis_group.addButton(b)
+            b.toggled.connect(lambda on, ax=axis: self._on_axis_toggled(ax, on))
             self.axis_buttons[axis] = b
             top.addWidget(b)
-        self.axis_buttons.get(st.get("mirror_axis", mirror.H), self.axis_buttons[mirror.H]).setChecked(True)
         top.addSpacing(8)
         self.join_check = QCheckBox(tr("chk_mirror_join"))
         self.join_check.setToolTip(tr("tt_mirror_join"))
@@ -72,6 +75,8 @@ class MirrorWindow(QWidget):
         self.overlap_check.setChecked(bool(st.get("mirror_overlap", False)))
         top.addWidget(self.join_check)
         top.addWidget(self.overlap_check)
+        self._syncing_axes = False
+        self._set_axes(self._saved_axes(st))
         top.addStretch()
         lay.addLayout(top)
 
@@ -92,12 +97,7 @@ class MirrorWindow(QWidget):
         bottom.addStretch()
         lay.addLayout(bottom)
 
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.setInterval(60)
-        self._timer.timeout.connect(self.refresh)
         self.source_combo.currentIndexChanged.connect(self._options_changed)
-        self.axis_group.buttonToggled.connect(lambda _b, on: on and self._options_changed())
         self.join_check.toggled.connect(self._options_changed)
         self.overlap_check.toggled.connect(self._options_changed)
         self.btn_apply.clicked.connect(self.apply)
@@ -110,14 +110,49 @@ class MirrorWindow(QWidget):
 
     # ── стан ────────────────────────────────────────────────────────────────
 
+    def _saved_axes(self, st) -> set:
+        """Вісь, що зберігаються (список); старий ключ «mirror_axis» — як запасний."""
+        saved = st.get("mirror_axes")
+        if isinstance(saved, list):
+            axes = {ax for ax in saved if ax in (mirror.H, mirror.V)}
+            if axes:
+                return axes
+        legacy = st.get("mirror_axis", mirror.H)
+        if legacy == mirror.HV:
+            return {mirror.H, mirror.V}
+        return {legacy if legacy in (mirror.H, mirror.V) else mirror.H}
+
+    def _axes_checked(self) -> set:
+        return {ax for ax in (mirror.H, mirror.V) if self.axis_buttons[ax].isChecked()}
+
     def axis(self) -> str:
-        for axis, b in self.axis_buttons.items():
-            if b.isChecked():
-                return axis
-        return mirror.H
+        axes = self._axes_checked()
+        if mirror.H in axes and mirror.V in axes:
+            return mirror.HV
+        return mirror.H if mirror.H in axes else mirror.V
 
     def set_axis(self, axis: str) -> None:
-        self.axis_buttons[axis].setChecked(True)
+        self._set_axes({mirror.H, mirror.V} if axis == mirror.HV else {axis})
+
+    def _set_axes(self, axes: set) -> None:
+        self._syncing_axes = True
+        for ax in (mirror.H, mirror.V):
+            self.axis_buttons[ax].setChecked(ax in axes)
+        self.axis_buttons[mirror.HV].setChecked(len(axes) == 2)
+        self._syncing_axes = False
+        self._options_changed()
+
+    def _on_axis_toggled(self, axis: str, checked: bool) -> None:
+        if self._syncing_axes:
+            return
+        axes = self._axes_checked()
+        if axis == mirror.HV:
+            axes = {mirror.H} if len(axes) == 2 else {mirror.H, mirror.V}
+        elif checked:
+            axes.add(axis)
+        else:
+            axes.discard(axis)
+        self._set_axes(axes or {mirror.H})
 
     def source(self) -> str:
         return self.source_combo.currentData()
@@ -125,7 +160,8 @@ class MirrorWindow(QWidget):
     def _options_changed(self, *_):
         self.overlap_check.setEnabled(self.join_check.isChecked())
         st = settings.get()
-        st.set("mirror_source", self.source())
+        axes = self._axes_checked()
+        st.set("mirror_axes", sorted(axes))
         st.set("mirror_axis", self.axis())
         st.set("mirror_join", self.join_check.isChecked())
         st.set("mirror_overlap", self.overlap_check.isChecked())

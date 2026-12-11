@@ -83,6 +83,7 @@ SPECS: List[Spec] = [
     *[_s(f"block.palette_{i}", f"Alt+{i}", CANVAS) for i in range(1, 10)],
 
     _s("tools.brush", "Ctrl+B"),
+    _s("tools.fill", "Ctrl+Shift+F"),
     _s("tools.eraser", "Ctrl+Shift+E"),
     _s("tools.symmetry", "Ctrl+M"),
     _s("tools.braille", "Ctrl+Shift+B"),

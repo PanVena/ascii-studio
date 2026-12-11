@@ -90,6 +90,48 @@ def test_eraser_does_not_extend(app, editor, tools):
     assert editor.toPlainText() == "ab d"
 
 
+def test_fill_rect_between_points(app, editor, tools):
+    """Заповнювач: прямокутник між точкою натиску і відпуску; один крок undo."""
+    editor.setPlainText("abc\ndef")
+    tools.update(brush=True, fill=True, brush_char="█")
+    show(app, editor)
+    _mouse(editor, QEvent.MouseButtonPress, _cell_pos(editor, 0, 1))
+    _mouse(editor, QEvent.MouseMove, _cell_pos(editor, 1, 3))
+    _mouse(editor, QEvent.MouseButtonRelease, _cell_pos(editor, 1, 3))
+    assert editor.lines() == ["a███", "d███"]
+    editor.undo()
+    assert editor.lines() == ["abc", "def"]
+
+
+def test_fill_rect_extends_empty_area(app, editor, tools):
+    """Заповнювач домальовує порожні рядки/колонки, якщо прямокутник виходить за полотно."""
+    editor.setPlainText("ab")
+    tools.update(brush=True, fill=True, brush_char="·")
+    show(app, editor)
+    _mouse(editor, QEvent.MouseButtonPress, _cell_pos(editor, 0, 3))
+    _mouse(editor, QEvent.MouseButtonRelease, _cell_pos(editor, 2, 5))
+    assert editor.lines() == ["ab ···", "   ···", "   ···"]
+
+
+def test_fill_rect_symmetry(app, editor, tools):
+    """Заповнювач із симетрією заповнює і дзеркальний прямокутник."""
+    editor.setPlainText("\n".join(["      " for _ in range(4)]))
+    tools.update(brush=True, fill=True, brush_char="┌", symmetry=mirror.HV)
+    show(app, editor)
+    _mouse(editor, QEvent.MouseButtonPress, _cell_pos(editor, 0, 0))
+    _mouse(editor, QEvent.MouseButtonRelease, _cell_pos(editor, 0, 1))
+    assert editor.lines() == ["┌┌  ┐┐", "      ", "      ", "└└  ┘┘"]
+
+
+def test_fill_rect_eraser(app, editor, tools):
+    editor.setPlainText("█ █\n█ █")
+    tools.update(brush=True, fill=True, brush_char=" ")
+    show(app, editor)
+    _mouse(editor, QEvent.MouseButtonPress, _cell_pos(editor, 0, 0))
+    _mouse(editor, QEvent.MouseButtonRelease, _cell_pos(editor, 1, 2))
+    assert editor.lines() == ["   ", "   "]
+
+
 def test_symmetry_brush_mirrors_char(app, editor, tools):
     editor.setPlainText("\n".join([" " * 6] * 4))
     tools.update(brush=True, brush_char="┌", symmetry=mirror.HV)
